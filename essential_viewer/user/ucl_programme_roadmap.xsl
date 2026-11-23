@@ -12,6 +12,7 @@
     <xsl:variable name="allActors" select="/node()/simple_instance[type=('Group_Actor','Individual_Actor')]"/>
     <xsl:variable name="allRoadmaps" select="/node()/simple_instance[type='Roadmap']"/>
     <xsl:variable name="allExtLinks" select="/node()/simple_instance[type='External_Reference_Link']"/>
+    <xsl:variable name="allStrategicPlans" select="/node()/simple_instance[type='Enterprise_Strategic_Plan']"/>
 
     <!-- Category instances by name -->
     <xsl:variable name="catClassification" select="$allPMCats[own_slot_value[slot_reference='name']/value='Change Classification']"/>
@@ -160,6 +161,8 @@
                     .dp-list{list-style:none;display:flex;flex-direction:column;gap:6px;}
                     .dp-list li{background:var(--p50);border:1px solid var(--p200);border-radius:6px;padding:8px 12px;font-size:0.8rem;color:var(--g900);cursor:pointer;}
                     .dp-list li:hover{background:var(--p200);}
+                    .dp-plan-link{color:var(--p600);text-decoration:none;font-weight:600;display:block;}
+                    .dp-plan-link:hover{text-decoration:underline;}
                     .dp-empty{font-size:0.8rem;color:var(--g500);font-style:italic;}
                     .dp-close{position:absolute;top:12px;right:12px;background:none;border:none;font-size:1.5rem;cursor:pointer;color:var(--g500);}
                     .dp-close:hover{color:var(--g900);}
@@ -185,9 +188,9 @@
                         <div class="meta">Stage 1 preview &#8226; Programmes: <xsl:value-of select="count($allProgrammes)"/> &#8226; Projects: <xsl:value-of select="count($allProjects)"/></div>
                     </div>
                     <div class="jira-filter" id="jiraFilter">
-                        <span class="jf-title">Jira Component <span class="jf-hint">(select one or more; none = all)</span></span>
+                        <span class="jf-title">Jira Component <span class="jf-hint">(all shown by default; untick to hide programmes with that component)</span></span>
                         <div class="jira-checks" id="jiraChecks"></div>
-                        <a class="jf-clear" onclick="clearJira()">Clear / show all</a>
+                        <a class="jf-clear" onclick="clearJira()">Reset / show all</a>
                     </div>
                     <nav class="portfolio-nav" id="portfolioNav"></nav>
                     <div id="portfolioSections"><p>Loading...</p></div>
@@ -196,8 +199,8 @@
                         <div class="legend-item"><div class="legend-swatch" style="background:var(--discovery);"></div> Discovery</div>
                         <div class="legend-item"><div class="legend-swatch" style="background:var(--elaboration);"></div> Elaboration</div>
                         <div class="legend-item"><div class="legend-swatch" style="background:var(--delivery);border:1px solid var(--p400);"></div> Delivery</div>
-                        <span style="margin-left:16px;font-weight:600;color:var(--g900);">Project due:</span>
-                        <div class="legend-item"><div class="legend-diamond"></div> Project</div>
+                        <span style="margin-left:16px;font-weight:600;color:var(--g900);">Epic Due:</span>
+                        <div class="legend-item"><div class="legend-diamond"></div> Epic</div>
                     </div>
                 </div>
                 <div class="dp-overlay" id="dpOverlay" onclick="closeDetail()"></div>
@@ -217,6 +220,7 @@
                         "classification":"<xsl:value-of select="eas:jsonText(eas:pmValue($prog,'Change Classification'))"/>",
                         "rag":"<xsl:value-of select="eas:jsonText(eas:pmValue($prog,'RAG'))"/>",
                         "updateUrl":"<xsl:value-of select="eas:jsonText(string(($allExtLinks[name = $prog/own_slot_value[slot_reference='external_reference_links']/value]/own_slot_value[slot_reference='external_reference_url']/value[normalize-space(.)!=''])[1]))"/>",
+                        "strategicPlans":[<xsl:for-each select="$allStrategicPlans[name = $prog/own_slot_value[slot_reference='ca_strategic_plans_supported']/value]"><xsl:sort select="own_slot_value[slot_reference='name']/value"/>{"id":"<xsl:value-of select="eas:jsonText(string(current()/name))"/>","name":"<xsl:value-of select="eas:jsonText(string(current()/own_slot_value[slot_reference='name']/value))"/>"}<xsl:if test="not(position()=last())">,</xsl:if></xsl:for-each>],
                         "jira":[<xsl:for-each select="eas:pmValues($prog,'Jira Component')[normalize-space(.)!='']">"<xsl:value-of select="eas:jsonText(.)"/>"<xsl:if test="not(position()=last())">,</xsl:if></xsl:for-each>],
                         "discoveryStart":"<xsl:value-of select="$prog/own_slot_value[slot_reference='Discovery Planned Start']/value"/>",
                         "discoveryEnd":"<xsl:value-of select="$prog/own_slot_value[slot_reference='Discovery Due Date']/value"/>",
@@ -226,7 +230,7 @@
                         "deliveryEnd":"<xsl:value-of select="$prog/own_slot_value[slot_reference='Delivery Due Date']/value"/>",
                         "projects":[<xsl:for-each select="$projects">
                             <xsl:variable name="pj" select="current()"/>
-                            {"id":"<xsl:value-of select="eas:jsonText(string($pj/name))"/>","name":"<xsl:value-of select="eas:jsonText(string($pj/own_slot_value[slot_reference='name']/value))"/>","ref":"<xsl:value-of select="eas:jsonText(string($pj/own_slot_value[slot_reference='ea_reference']/value))"/>","description":"<xsl:value-of select="eas:jsonText(string($pj/own_slot_value[slot_reference='description']/value))"/>","start":"<xsl:value-of select="$pj/own_slot_value[slot_reference='ca_proposed_start_date_iso_8601']/value"/>","due":"<xsl:value-of select="$pj/own_slot_value[slot_reference='ca_forecast_end_date_iso_8601']/value"/>","classification":"<xsl:value-of select="eas:jsonText(eas:pmValue($pj,'Change Classification'))"/>"}<xsl:if test="not(position()=last())">,</xsl:if></xsl:for-each>]
+                            {"id":"<xsl:value-of select="eas:jsonText(string($pj/name))"/>","name":"<xsl:value-of select="eas:jsonText(string($pj/own_slot_value[slot_reference='name']/value))"/>","ref":"<xsl:value-of select="eas:jsonText(string($pj/own_slot_value[slot_reference='ea_reference']/value))"/>","description":"<xsl:value-of select="eas:jsonText(string($pj/own_slot_value[slot_reference='description']/value))"/>","start":"<xsl:value-of select="$pj/own_slot_value[slot_reference='ca_proposed_start_date_iso_8601']/value"/>","due":"<xsl:value-of select="$pj/own_slot_value[slot_reference='ca_forecast_end_date_iso_8601']/value"/>","classification":"<xsl:value-of select="eas:jsonText(eas:pmValue($pj,'Change Classification'))"/>","updateUrl":"<xsl:value-of select="eas:jsonText(string(($allExtLinks[name = $pj/own_slot_value[slot_reference='external_reference_links']/value]/own_slot_value[slot_reference='external_reference_url']/value[normalize-space(.)!=''])[1]))"/>"}<xsl:if test="not(position()=last())">,</xsl:if></xsl:for-each>]
                         }<xsl:if test="not(position()=last())">,</xsl:if>
                     </xsl:for-each>];
 
@@ -348,7 +352,7 @@
                         html+=phaseRow('Elaboration', p.elaborationStart, p.elaborationEnd);
                         html+=phaseRow('Delivery', p.deliveryStart, p.deliveryEnd);
                         html+='&lt;/dl&gt;';
-                        html+='&lt;h4 class="dp-sub"&gt;Projects&lt;/h4&gt;';
+                        html+='&lt;h4 class="dp-sub"&gt;Portfolio Epics&lt;/h4&gt;';
                         if(p.projects &amp;&amp; p.projects.length){
                             html+='&lt;ul class="dp-list"&gt;';
                             p.projects.forEach(function(pj){
@@ -357,20 +361,37 @@
                             });
                             html+='&lt;/ul&gt;';
                         } else { html+='&lt;p class="dp-empty"&gt;No projects linked.&lt;/p&gt;'; }
+                        html+='&lt;h4 class="dp-sub"&gt;Strategic Plans Supported&lt;/h4&gt;';
+                        if(p.strategicPlans &amp;&amp; p.strategicPlans.length){
+                            html+='&lt;ul class="dp-list"&gt;';
+                            p.strategicPlans.forEach(function(sp){
+                                html+='&lt;li&gt;&lt;a class="dp-plan-link" href="'+strategicPlanUrl(sp.id)+'" target="_blank" rel="noopener"&gt;'+esc(sp.name)+'&lt;/a&gt;&lt;/li&gt;';
+                            });
+                            html+='&lt;/ul&gt;';
+                        } else { html+='&lt;p class="dp-empty"&gt;No strategic plans linked.&lt;/p&gt;'; }
                         showDetail(html);
+                    }
+
+                    // Build a Strategic Plan Summary link for a plan id
+                    function strategicPlanUrl(id){
+                        return 'report?XML=reportXML.xml&amp;PMA='+encodeURIComponent(id)
+                            + '&amp;cl=en-gb&amp;XSL='+encodeURIComponent('enterprise/core_el_strategic_plan_summary.xsl')
+                            + '&amp;PAGEXSL=&amp;LABEL='+encodeURIComponent('Strategic Plan Summary -'+id+'Link')
+                            + '&amp;essscope='+encodeURIComponent('W10%3D');
                     }
 
                     function openProject(id){
                         var pj=PROJ_BY_ID[id]; if(!pj) return;
                         var html='&lt;button class="dp-close" onclick="closeDetail()"&gt;&#215;&lt;/button&gt;';
-                        html+='&lt;div class="dp-kicker proj"&gt;Project&lt;/div&gt;';
+                        html+='&lt;div class="dp-kicker proj"&gt;Portfolio Epic&lt;/div&gt;';
                         html+='&lt;h3&gt;'+esc(pj.name)+'&lt;/h3&gt;';
+                        if(pj.updateUrl) html+='&lt;a class="dp-update-btn" href="'+esc(pj.updateUrl).replace(/"/g,'&amp;quot;')+'" target="_blank" rel="noopener"&gt;&#9998; Update Portfolio Epic&lt;/a&gt;';
                         html+='&lt;dl class="dp-meta"&gt;';
                         html+=detailRow('Reference', pj.ref);
                         html+=detailRow('Change Classification', pj.classification);
                         html+=detailRow('Start Date', pj.start?fmtD(pj.start):'');
                         html+=detailRow('Due Date', pj.due?fmtD(pj.due):'');
-                        html+=detailRow('Parent Programme', pj.parentName);
+                        html+=detailRow('Parent Delivery Initiative', pj.parentName);
                         html+=detailRow('Description', pj.description);
                         html+='&lt;/dl&gt;';
                         showDetail(html);
@@ -387,13 +408,12 @@
                     }
 
                     // ---- Tabs: render all portfolios ----
-                    // ---- Jira Component filter (multi-select checkboxes; none ticked = show all) ----
-                    var selectedJira={};
+                    // ---- Jira Component filter (checkboxes default ON; unticking a value hides programmes that have it) ----
+                    var excludedJira={};
                     var activeTab=null;
                     function matchesJira(p){
-                        var chosen=Object.keys(selectedJira);
-                        if(!chosen.length) return true;
-                        return (p.jira||[]).some(function(j){ return selectedJira[j]===true; });
+                        // Hide a programme if it carries any Jira Component that has been unticked
+                        return !(p.jira||[]).some(function(j){ return excludedJira[j]===true; });
                     }
                     function visibleProgrammes(){ return PROGRAMMES.filter(matchesJira); }
 
@@ -403,19 +423,21 @@
                         var names=Object.keys(set).sort();
                         var wrap=document.getElementById('jiraChecks');
                         if(!names.length){ document.getElementById('jiraFilter').style.display='none'; return; }
+                        excludedJira={};
                         wrap.innerHTML=names.map(function(n){
-                            return '&lt;label class="jc-chk"&gt;&lt;input type="checkbox" value="'+esc(n).replace(/"/g,'&amp;quot;')+'" onchange="onJiraToggle(this)"/&gt;'+esc(n)+'&lt;/label&gt;';
+                            return '&lt;label class="jc-chk checked"&gt;&lt;input type="checkbox" value="'+esc(n).replace(/"/g,'&amp;quot;')+'" checked="checked" onchange="onJiraToggle(this)"/&gt;'+esc(n)+'&lt;/label&gt;';
                         }).join('');
                     }
                     function onJiraToggle(cb){
-                        if(cb.checked) selectedJira[cb.value]=true; else delete selectedJira[cb.value];
+                        if(cb.checked) delete excludedJira[cb.value]; else excludedJira[cb.value]=true;
                         if(cb.parentNode) cb.parentNode.classList.toggle('checked', cb.checked);
                         buildTabs();
                     }
                     function clearJira(){
-                        selectedJira={};
+                        // Reset: tick everything (show all)
+                        excludedJira={};
                         var boxes=document.querySelectorAll('#jiraChecks input[type=checkbox]');
-                        for(var i=0;i&lt;boxes.length;i++){ boxes[i].checked=false; boxes[i].parentNode.classList.remove('checked'); }
+                        for(var i=0;i&lt;boxes.length;i++){ boxes[i].checked=true; boxes[i].parentNode.classList.add('checked'); }
                         buildTabs();
                     }
 
@@ -441,7 +463,7 @@
                             secHtml+='&lt;div class="portfolio-section" id="pf-section-'+sid+'" style="display:'+(on?'block':'none')+';"&gt;'+renderPortfolioSection(name)+'&lt;/div&gt;';
                         });
                         document.getElementById('portfolioNav').innerHTML=navHtml;
-                        document.getElementById('portfolioSections').innerHTML=secHtml||'&lt;div class="no-data"&gt;No programmes match the selected Jira Components.&lt;/div&gt;';
+                        document.getElementById('portfolioSections').innerHTML=secHtml||'&lt;div class="no-data"&gt;All programmes are hidden by the Jira Component filter.&lt;/div&gt;';
                     }
 
                     function showTab(name){
