@@ -3,7 +3,11 @@
     <xsl:output method="html" omit-xml-declaration="yes" indent="yes"/>
 
     <!-- ===== Model variables ===== -->
-    <xsl:variable name="allProgrammes" select="/node()/simple_instance[type='Programme']"/>
+    <!-- Programmes whose lifecycle status is "Archived" are left out of the view.
+         The status is the instance referenced by project_lifecycle_status; its label is in name or enumeration_value. -->
+    <xsl:variable name="allInstances" select="/node()/simple_instance"/>
+    <xsl:variable name="archivedStatuses" select="$allInstances[own_slot_value[slot_reference=('enumeration_value','name')]/value[lower-case(normalize-space(.)) = 'archived']]"/>
+    <xsl:variable name="allProgrammes" select="/node()/simple_instance[type='Programme'][not(own_slot_value[slot_reference='project_lifecycle_status']/value = $archivedStatuses/name)]"/>
     <xsl:variable name="allProjects" select="/node()/simple_instance[type='Project']"/>
     <xsl:variable name="allPMs" select="/node()/simple_instance[type='Business_Performance_Measure']"/>
     <xsl:variable name="allPMCats" select="/node()/simple_instance[type='Performance_Measure_Category']"/>
@@ -166,8 +170,27 @@
                     .dp-empty{font-size:0.8rem;color:var(--g500);font-style:italic;}
                     .dp-close{position:absolute;top:12px;right:12px;background:none;border:none;font-size:1.5rem;cursor:pointer;color:var(--g500);}
                     .dp-close:hover{color:var(--g900);}
+                    .dp-back{display:inline-block;margin-bottom:12px;font-size:0.82rem;font-weight:600;color:var(--p600);cursor:pointer;text-decoration:none;}
+                    .dp-back:hover{text-decoration:underline;color:var(--p800);}
                     .dp-update-btn{display:inline-block;background:var(--p400);color:#fff;text-decoration:none;padding:9px 16px;border-radius:6px;font-weight:600;font-size:0.85rem;margin-bottom:14px;}
                     .dp-update-btn:hover{background:var(--p600);color:#fff;}
+                    .group-toggle{display:flex;align-items:center;gap:8px;margin-bottom:16px;}
+                    .group-toggle .gt-title{font-size:0.85rem;font-weight:700;color:var(--p800);margin-right:4px;}
+                    .group-toggle a{padding:5px 16px;border:1px solid var(--p200);border-radius:20px;font-size:0.82rem;font-weight:600;color:var(--p800);background:#fff;cursor:pointer;user-select:none;}
+                    .switch-wrap{display:inline-flex;align-items:center;gap:8px;margin-left:18px;cursor:pointer;user-select:none;}
+                    .switch-wrap input{position:absolute;opacity:0;width:0;height:0;}
+                    .switch{position:relative;width:38px;height:22px;background:var(--g200);border-radius:22px;transition:background 0.2s;flex-shrink:0;}
+                    .switch::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;background:#fff;border-radius:50%;transition:transform 0.2s;box-shadow:0 1px 3px rgba(0,0,0,0.3);}
+                    .switch-wrap input:checked + .switch{background:var(--p600);}
+                    .switch-wrap input:checked + .switch::after{transform:translateX(16px);}
+                    .switch-wrap input:focus-visible + .switch{outline:2px solid var(--p400);outline-offset:2px;}
+                    .switch-label{font-size:0.85rem;font-weight:600;color:var(--p800);}
+                    /* strategic initiative groups: header bar sits over the label gutter so the rows still line up with the term header */
+                    .si-group{padding-left:28px;margin-bottom:10px;}
+                    .si-head{margin-left:-28px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--p50);border:1px solid var(--p200);border-radius:6px;padding:7px 12px;font-size:0.85rem;font-weight:700;color:var(--p800);}
+                    .si-count{font-size:0.72rem;font-weight:600;color:var(--g500);white-space:nowrap;}
+                    .group-toggle a:hover{background:var(--p50);}
+                    .group-toggle a.active{background:var(--p800);border-color:var(--p800);color:#fff;}
                     .jira-filter{margin-bottom:16px;display:flex;flex-direction:column;gap:6px;}
                     .jf-title{font-size:0.85rem;font-weight:700;color:var(--p800);}
                     .jf-hint{font-weight:400;color:var(--g500);font-size:0.75rem;}
@@ -186,6 +209,12 @@
                     <div class="roadmap-header">
                         <h1>UCL Delivery Roadmaps</h1>
                         <div class="meta">Stage 1 preview &#8226; Programmes: <xsl:value-of select="count($allProgrammes)"/> &#8226; Projects: <xsl:value-of select="count($allProjects)"/></div>
+                    </div>
+                    <div class="group-toggle" id="groupToggle">
+                        <span class="gt-title">Group by:</span>
+                        <a class="active" data-mode="roadmap" onclick="setGroupMode('roadmap')">Roadmap</a>
+                        <a data-mode="portfolio" onclick="setGroupMode('portfolio')">Portfolio</a>
+                        <label class="switch-wrap" id="siSwitchWrap"><input type="checkbox" id="siSwitch" onchange="onInitiativeToggle(this)"/><span class="switch"></span><span class="switch-label">Group by Strategic Initiative</span></label>
                     </div>
                     <div class="jira-filter" id="jiraFilter">
                         <span class="jf-title">Jira Component <span class="jf-hint">(all shown by default; untick to hide programmes with that component)</span></span>
@@ -221,6 +250,7 @@
                         "rag":"<xsl:value-of select="eas:jsonText(eas:pmValue($prog,'RAG'))"/>",
                         "updateUrl":"<xsl:value-of select="eas:jsonText(string(($allExtLinks[name = $prog/own_slot_value[slot_reference='external_reference_links']/value]/own_slot_value[slot_reference='external_reference_url']/value[normalize-space(.)!=''])[1]))"/>",
                         "strategicPlans":[<xsl:for-each select="$allStrategicPlans[name = $prog/own_slot_value[slot_reference='ca_strategic_plans_supported']/value]"><xsl:sort select="own_slot_value[slot_reference='name']/value"/>{"id":"<xsl:value-of select="eas:jsonText(string(current()/name))"/>","name":"<xsl:value-of select="eas:jsonText(string(current()/own_slot_value[slot_reference='name']/value))"/>"}<xsl:if test="not(position()=last())">,</xsl:if></xsl:for-each>],
+                        "roadmaps":[<xsl:for-each select="$allRoadmaps[name = $prog/own_slot_value[slot_reference='contained_in_roadmap']/value]"><xsl:sort select="own_slot_value[slot_reference='name']/value"/>"<xsl:value-of select="eas:jsonText(string(current()/own_slot_value[slot_reference='name']/value))"/>"<xsl:if test="not(position()=last())">,</xsl:if></xsl:for-each>],
                         "jira":[<xsl:for-each select="eas:pmValues($prog,'Jira Component')[normalize-space(.)!='']">"<xsl:value-of select="eas:jsonText(.)"/>"<xsl:if test="not(position()=last())">,</xsl:if></xsl:for-each>],
                         "discoveryStart":"<xsl:value-of select="$prog/own_slot_value[slot_reference='Discovery Planned Start']/value"/>",
                         "discoveryEnd":"<xsl:value-of select="$prog/own_slot_value[slot_reference='Discovery Due Date']/value"/>",
@@ -321,7 +351,7 @@
                     var PROG_BY_ID={}, PROJ_BY_ID={};
                     PROGRAMMES.forEach(function(p){
                         PROG_BY_ID[p.id]=p;
-                        (p.projects||[]).forEach(function(pj){ pj.parentName=p.name; PROJ_BY_ID[pj.id]=pj; });
+                        (p.projects||[]).forEach(function(pj){ pj.parentName=p.name; pj.parentId=p.id; PROJ_BY_ID[pj.id]=pj; });
                     });
 
                     function detailRow(label, val){
@@ -346,7 +376,7 @@
                         html+=detailRow('Change Classification', p.classification);
                         if(p.rag) html+='&lt;dt&gt;RAG&lt;/dt&gt;&lt;dd&gt;'+ragDot(p.rag)+esc(p.rag)+'&lt;/dd&gt;';
                         if(p.jira &amp;&amp; p.jira.length) html+='&lt;dt&gt;Jira Component&lt;/dt&gt;&lt;dd&gt;'+jiraPills(p)+'&lt;/dd&gt;';
-                        if(p.roadmap) html+=detailRow('DSP Roadmap', p.roadmap);
+                        if(p.roadmaps &amp;&amp; p.roadmaps.length) html+=detailRow(p.roadmaps.length===1?'Roadmap':'Roadmaps', p.roadmaps.join(', '));
                         html+=detailRow('Description', p.description);
                         html+=phaseRow('Discovery', p.discoveryStart, p.discoveryEnd);
                         html+=phaseRow('Elaboration', p.elaborationStart, p.elaborationEnd);
@@ -375,7 +405,7 @@
                     // Build a Strategic Plan Summary link for a plan id
                     function strategicPlanUrl(id){
                         return 'report?XML=reportXML.xml&amp;PMA='+encodeURIComponent(id)
-                            + '&amp;cl=en-gb&amp;XSL='+encodeURIComponent('enterprise/core_el_strategic_plan_summary.xsl')
+                            + '&amp;cl=en-gb&amp;XSL='+encodeURIComponent('user/ucl_strategic_plan_summary.xsl')
                             + '&amp;PAGEXSL=&amp;LABEL='+encodeURIComponent('Strategic Plan Summary -'+id+'Link')
                             + '&amp;essscope='+encodeURIComponent('W10%3D');
                     }
@@ -383,6 +413,7 @@
                     function openProject(id){
                         var pj=PROJ_BY_ID[id]; if(!pj) return;
                         var html='&lt;button class="dp-close" onclick="closeDetail()"&gt;&#215;&lt;/button&gt;';
+                        if(pj.parentId) html+='&lt;a class="dp-back" onclick="openProgramme(\''+pj.parentId+'\')"&gt;&#8592; Back to '+esc(pj.parentName)+'&lt;/a&gt;';
                         html+='&lt;div class="dp-kicker proj"&gt;Portfolio Epic&lt;/div&gt;';
                         html+='&lt;h3&gt;'+esc(pj.name)+'&lt;/h3&gt;';
                         if(pj.updateUrl) html+='&lt;a class="dp-update-btn" href="'+esc(pj.updateUrl).replace(/"/g,'&amp;quot;')+'" target="_blank" rel="noopener"&gt;&#9998; Update Portfolio Epic&lt;/a&gt;';
@@ -441,18 +472,59 @@
                         buildTabs();
                     }
 
+                    // ---- Grouping: tabs are Roadmaps (from contained_in_roadmap) or Portfolios ----
+                    var groupMode='roadmap';
+                    // The tab(s) a programme belongs under. A programme in several roadmaps appears under each.
+                    function groupKeys(p){
+                        if(groupMode==='roadmap') return (p.roadmaps &amp;&amp; p.roadmaps.length) ? p.roadmaps : ['(no roadmap)'];
+                        return [p.portfolio||'(no portfolio)'];
+                    }
+                    // Within the Roadmap grouping, optionally sub-group programmes by the strategic plan they support
+                    var groupByInitiative=false;
+                    var NO_INITIATIVE='(no strategic initiative)';
+                    function onInitiativeToggle(cb){ groupByInitiative=cb.checked; buildTabs(); }
+                    function initiativeGroups(list){
+                        var map={}, names=[];
+                        list.forEach(function(p){
+                            var plans=(p.strategicPlans &amp;&amp; p.strategicPlans.length) ? p.strategicPlans.map(function(sp){ return sp.name; }) : [NO_INITIATIVE];
+                            plans.forEach(function(n){ if(!map[n]){ map[n]=[]; names.push(n); } map[n].push(p); });
+                        });
+                        names.sort(function(a,b){
+                            if((a===NO_INITIATIVE)!==(b===NO_INITIATIVE)) return a===NO_INITIATIVE?1:-1;
+                            return a.localeCompare(b);
+                        });
+                        return names.map(function(n){
+                            return '&lt;div class="si-group"&gt;&lt;div class="si-head"&gt;'+esc(n)+'&lt;span class="si-count"&gt;'+map[n].length+(map[n].length===1?' programme':' programmes')+'&lt;/span&gt;&lt;/div&gt;'+map[n].map(programmeRow).join('')+'&lt;/div&gt;';
+                        }).join('');
+                    }
+
+                    function setGroupMode(mode){
+                        groupMode=mode; activeTab=null;
+                        var sw=document.getElementById('siSwitchWrap');
+                        if(sw) sw.style.display = (mode==='roadmap') ? 'inline-flex' : 'none';
+                        var btns=document.querySelectorAll('#groupToggle a');
+                        for(var i=0;i&lt;btns.length;i++) btns[i].classList.toggle('active', btns[i].getAttribute('data-mode')===mode);
+                        buildTabs();
+                    }
+
                     function renderPortfolioSection(name){
-                        var list=visibleProgrammes().filter(function(p){ return (p.portfolio||'(no portfolio)')===name; });
+                        var list=visibleProgrammes().filter(function(p){ return groupKeys(p).indexOf(name)!==-1; });
                         var html=termHeader();
-                        html+='&lt;div class="di-rows"&gt;'+classificationGroups(list)+'&lt;/div&gt;';
+                        var useInitiatives = (groupMode==='roadmap' &amp;&amp; groupByInitiative);
+                        html+='&lt;div class="di-rows"&gt;'+(useInitiatives ? initiativeGroups(list) : classificationGroups(list))+'&lt;/div&gt;';
                         return html;
                     }
 
                     // Build portfolio tabs + sections for the programmes that pass the filter
                     function buildTabs(){
                         var portfolios=[];
-                        visibleProgrammes().forEach(function(p){ var k=p.portfolio||'(no portfolio)'; if(portfolios.indexOf(k)===-1) portfolios.push(k); });
-                        portfolios.sort();
+                        visibleProgrammes().forEach(function(p){ groupKeys(p).forEach(function(k){ if(portfolios.indexOf(k)===-1) portfolios.push(k); }); });
+                        // Alphabetical, but the "(no roadmap)" / "(no portfolio)" tab always goes last so it is never the default
+                        portfolios.sort(function(a,b){
+                            var ea=/^\(no /.test(a), eb=/^\(no /.test(b);
+                            if(ea!==eb) return ea?1:-1;
+                            return a.localeCompare(b);
+                        });
                         var sids=portfolios.map(function(n){ return n.replace(/[^A-Za-z0-9]/g,'-'); });
                         if(!activeTab || sids.indexOf(activeTab)===-1) activeTab=sids[0]||null;
                         var navHtml='', secHtml='';
